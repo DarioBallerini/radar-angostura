@@ -1,4 +1,6 @@
 {
  "nota": "Correcciones hechas a mano desde la app. Clave: fuente:id del aviso. El scraper no toca este archivo.",
- "items": {}
+ "items": {
+  "a:20752111": {"barrio":"El Mallín","t":"2026-12-04T12:56:44.830Z"}
+ }
 }
