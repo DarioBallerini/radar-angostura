@@ -17,7 +17,10 @@ const PAGINA = "https://darioballerini.github.io/radar-angostura/";
 
 const fmt = n => Math.round(n).toLocaleString("es-AR");
 const leer = idx => { const f = path.join(DATA, idx); if (!fs.existsSync(f)) return []; return JSON.parse(fs.readFileSync(f, "utf8")).files.map(x => JSON.parse(fs.readFileSync(path.join(DATA, x), "utf8"))).sort((a, b) => a.date.localeCompare(b.date)); };
-const filas = s => s.rows.map(r => Object.fromEntries(s.fields.map((f, i) => [f, r[i]])));
+// correcciones hechas a mano desde la app (data/correcciones.json): se aplican antes de comparar
+const FIX = (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, "correcciones.json"), "utf8")).items || {}; } catch { return {}; } })();
+const corregir = (o, op) => { const x = FIX[o.src + ":" + o.id]; if (!x) return o; if (x.oculta || (x.op && x.op !== op)) return null; const r = { ...o }; for (const f of ["barrio", "price", "dorm", "m2cub", "m2tot"]) if (x[f] != null) r[f] = x[f]; return r; };
+const filas = (s, op = s.op || "venta") => s.rows.map(r => corregir(Object.fromEntries(s.fields.map((f, i) => [f, r[i]])), op)).filter(Boolean);
 const url = (s, o) => (s.sources?.[o.src]?.[1] || "").replace("{slug}", o.slug || "villa-la-angostura").replace("{id}", o.id);
 // la misma casa publicada en varios sitios se avisa una sola vez
 const clave = o => [o.price, o.barrio, o.dorm ?? "", o.m2cub ? Math.round(o.m2cub / 10) : ""].join("|");
