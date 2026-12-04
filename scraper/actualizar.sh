@@ -13,4 +13,5 @@ echo "=== $(date '+%F %T') ==="
 cd "$REPO" && git pull --rebase -q || echo "git pull falló, sigo con la copia local"
 cd "$REPO/scraper" && node scrape.mjs || { echo "El relevamiento falló"; exit 1; }
 node alertas.mjs || echo "Las alertas fallaron"
-cd "$REPO" && git add data && git commit -q -m "Relevamiento $(date +%F)" && git push -q && echo "Publicado en GitHub Pages"
+# pull antes del push: las correcciones hechas desde la app se commitean directo en main
+cd "$REPO" && git add data && git commit -q -m "Relevamiento $(date +%F)" && { git pull --rebase -q || true; } && git push -q && echo "Publicado en GitHub Pages"

@@ -122,6 +122,18 @@ main{padding:16px 24px 40px}
 .noterow td{background:var(--deep);padding:8px 12px}.noterow textarea{width:100%;min-height:54px;background:var(--ink);color:var(--fog);border:1px solid var(--line);border-radius:8px;padding:8px;font:14px inherit;resize:vertical}
 .notetxt{display:block;color:var(--mute);font-size:12px;margin-top:3px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 tr.gone td{color:var(--mute)}
+.tag.fix{background:rgba(169,124,18,.16);color:#7a5a0c}
+.fixf{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:10px 12px;background:var(--raise);border-radius:4px;margin-top:6px}
+.fixf .field input{width:110px}.fixf .field select{min-width:130px}
+.fixf .chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--fog);padding-bottom:8px}
+.fixf .fixbtns{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fixf .orig{flex-basis:100%;margin:0;font-size:12px;color:var(--mute)}
+.fixrow td{background:var(--deep);padding:4px 12px 10px}
+.fixmsg{font-size:13px;color:var(--mute)}
+#fixDlg{max-width:520px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:4px;padding:20px;color:var(--fog);background:var(--ink)}
+#fixDlg::backdrop{background:rgba(30,24,18,.45)}
+#fixDlg h3{margin:0 0 8px;font-family:var(--display)}#fixDlg .field{margin:10px 0}#fixDlg .field input{width:100%}
+#fixDlg .fixbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .pager{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--mute)}
 .pager .pgs{display:flex;gap:4px;flex-wrap:wrap}
 .pager button{min-width:34px;height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--deep);color:var(--fog);cursor:pointer;font:600 13px var(--mono)}
@@ -382,8 +394,9 @@ th{font-family:var(--display);font-size:14px;color:var(--cartel);background:#f6f
       <label class="field">Dormitorios mín.<select id="fDorm"><option value="0">Todos</option><option>1</option><option selected>2</option><option>3</option></select></label>
       <label class="field">Buscar en<select id="fSrc"><option value="">Todas las fuentes</option></select></label>
       <label class="field sortf">Ordenar<select id="fOrden"><option value="price:1">Más baratas</option><option value="price:-1">Más caras</option><option value="ppm2:1">Menor precio por m²</option><option value="days:1">Más nuevas</option><option value="m2cub:-1">Más grandes</option><option value="delta:1">Mayor baja de precio</option></select></label>
-      <label class="field">Mostrar<select id="fEstado"><option value="act">Publicadas hoy</option><option value="fav">Favoritas y con notas</option><option value="baja">Dadas de baja</option></select></label>
+      <label class="field">Mostrar<select id="fEstado"><option value="act">Publicadas hoy</option><option value="fav">Favoritas y con notas</option><option value="baja">Dadas de baja</option><option value="corr">Corregidas u ocultas</option></select></label>
       <span style="flex:1"></span>
+      <button class="btn ghost" id="fixBtn" type="button">Correcciones</button>
       <label class="btn ghost" for="imp" hidden>Cargar relevamiento (.json)</label>
       <input id="imp" type="file" accept=".json,application/json" hidden>
     </div>
@@ -417,6 +430,16 @@ th{font-family:var(--display);font-size:14px;color:var(--cartel);background:#f6f
 </main>
 <footer id="meta" class="foot">cargando relevamientos…</footer>
 
+<dialog id="fixDlg"><form method="dialog">
+  <h3>Correcciones</h3>
+  <p class="note">Con <b>corregir</b> en cada casa cambiás operación, barrio, precio, dormitorios o m², o la ocultás. Se guarda en <code>data/correcciones.json</code> del repo y vale para todos los relevamientos: el scraper no lo pisa.</p>
+  <p class="note" id="fixState"></p>
+  <label class="field">Token de GitHub<input id="ghTok" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+  <p class="note">Queda guardado solo en este navegador, nunca en la página ni en el repo. Crealo en GitHub › Settings › Developer settings › <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Fine-grained tokens</a>: solo el repositorio radar-angostura, permiso <i>Contents: Read and write</i>, con vencimiento.</p>
+  <label class="field">Repositorio<input id="ghRepo" placeholder="darioballerini/radar-angostura"></label>
+  <div class="fixbtns"><button class="btn solid" id="ghSave" type="button">Guardar y subir pendientes</button><button class="btn ghost" id="ghForget" type="button">Borrar token</button><button class="btn ghost" value="close">Cerrar</button></div>
+  <p class="note" id="ghMsg" role="status"></p>
+</form></dialog>
 <script>
 /* ---------- Geografía: OpenStreetMap (data/vla-map.json) ---------- */
 const BOUNDS={lon0:-71.705,lon1:-71.575,lat0:-40.7233,lat1:-40.7967};
@@ -464,35 +487,84 @@ const dd=(a,b)=>Math.round((new Date(b+"T12:00:00")-new Date(a+"T12:00:00"))/864
 const dias=n=>n==null?"–":n<1?"hoy":n<60?n+" d":n<730?Math.round(n/30.4)+" meses":(n/365).toFixed(1).replace(".",",")+" años";
 const dfmt=d=>d?new Date(d+"T12:00:00").toLocaleDateString("es-AR",{day:"numeric",month:"short"}):"–";
 
+/* ---------- Correcciones manuales ----------
+   data/correcciones.json guarda, por aviso (fuente:id), los datos corregidos a mano. El scraper nunca lo toca,
+   así que una corrección vale para todos los relevamientos. Los cambios se guardan primero en este navegador
+   (radar.fix) y se suben al repo con un token de GitHub; al recargar, lo que ya está en el archivo se limpia de acá. */
+const FIXF=["op","barrio","price","dorm","m2cub","m2tot","oculta"];
+const FIX={file:{},local:(()=>{try{return JSON.parse(localStorage.getItem("radar.fix")||"{}")}catch(e){return {}}})()};
+const saveLocalFix=()=>{try{localStorage.setItem("radar.fix",JSON.stringify(FIX.local))}catch(e){}};
+const fixBody=x=>x&&!x.borrar?JSON.stringify(Object.fromEntries(FIXF.filter(f=>x[f]!=null).map(f=>[f,x[f]]))):"";
+// la corrección vigente: la local si es igual o más nueva que la del archivo; {borrar:true} vuelve a lo publicado
+function fixOf(key){const f=FIX.file[key],l=FIX.local[key];const x=l&&(!f||(l.t||"")>=(f.t||""))?l:f;return x&&!x.borrar?x:null}
+const fixPend=()=>Object.entries(FIX.local).filter(([k,l])=>fixBody(l)!==fixBody(FIX.file[k])&&!((FIX.file[k]?.t||"")>(l.t||"")));
+function pruneFix(){for(const [k,l] of Object.entries(FIX.local))if(fixBody(l)===fixBody(FIX.file[k])||(FIX.file[k]?.t||"")>(l.t||""))delete FIX.local[k];saveLocalFix()}
+const GH={tok:()=>{try{return localStorage.getItem("radar.gh")||""}catch(e){return ""}},repo:()=>{try{return localStorage.getItem("radar.ghrepo")||"darioballerini/radar-angostura"}catch(e){return "darioballerini/radar-angostura"}}};
+const b64e=str=>{const u=new TextEncoder().encode(str);let b="";for(let i=0;i<u.length;i+=8192)b+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(b)};
+const b64d=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,"")),c=>c.charCodeAt(0)));
+const fixJSON=items=>{const ks=Object.keys(items).sort();return `{\n "nota": "Correcciones hechas a mano desde la app. Clave: fuente:id del aviso. El scraper no toca este archivo.",\n "items": {${ks.map(k=>`\n  ${JSON.stringify(k)}: ${JSON.stringify(items[k])}`).join(",")}${ks.length?"\n ":""}}\n}\n`};
+// sube las correcciones pendientes a data/correcciones.json en main (reintenta si alguien escribió en el medio)
+async function pushFix(){
+  const pend=fixPend();if(!pend.length)return "Nada para subir.";
+  const tok=GH.tok();if(!tok)throw new Error("Falta el token de GitHub: tocá «Correcciones» para cargarlo.");
+  const api=`https://api.github.com/repos/${GH.repo()}/contents/data/correcciones.json`;
+  const H={Authorization:"Bearer "+tok,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};
+  for(let n=0;n<3;n++){
+    const g=await fetch(api+"?ref=main&t="+Date.now(),{headers:H,cache:"no-store"});
+    if(g.status===401)throw new Error("GitHub rechazó el token (vencido o mal copiado).");
+    if(!g.ok&&g.status!==404)throw new Error("No se pudo leer el archivo en GitHub ("+g.status+").");
+    const cur=g.ok?await g.json():null,items=cur?JSON.parse(b64d(cur.content)).items||{}:{};
+    for(const [k,l] of pend){if((items[k]?.t||"")>(l.t||""))continue;if(l.borrar)delete items[k];else items[k]=l}
+    const r=await fetch(api,{method:"PUT",headers:H,body:JSON.stringify({message:`Corrección manual de ${pend.length} aviso${pend.length>1?"s":""} desde la app`,content:b64e(fixJSON(items)),branch:"main",...(cur?{sha:cur.sha}:{})})});
+    if(r.status===409||r.status===422&&cur)continue;
+    if(r.status===403||r.status===404)throw new Error("El token no tiene permiso de escritura en "+GH.repo()+" (Contents: Read and write).");
+    if(!r.ok)throw new Error("GitHub respondió "+r.status+" al guardar.");
+    FIX.file=items;pruneFix();return "Guardado en GitHub. La página publicada se actualiza en un minuto.";
+  }
+  throw new Error("Otro cambio se cruzó al guardar; probá de nuevo.");
+}
+function normSnap(s,op){const F=s.fields,src=s.sources||(op==="venta"?SOURCES_BASE:{});
+  return {date:s.date,sources:s.sources,op,objs:s.rows.map(r=>{const o=Object.fromEntries(F.map((f,i)=>[f,r[i]]));o.op0=op;o.href=(src[o.src]?.[1]||SOURCES[o.src]?.[1]||"#").replace("{slug}",o.slug||"villa-la-angostura").replace("{id}",o.id);return o})}}
+// relevamientos de la operación elegida, con las correcciones aplicadas y los avisos que se corrigieron de la otra operación
+function fixedSnaps(){
+  const op=S.op,other=op==="venta"?"alquiler":"venta";
+  const out=S.snaps.map(s=>normSnap(s,op));
+  const fix=o=>{const x=fixOf(o.src+":"+o.id);if(!x)return o;const r={...o,orig:o,fixed:x,oculta:!!x.oculta};for(const f of ["barrio","price","dorm","m2cub","m2tot"])if(x[f]!=null)r[f]=x[f];return r};
+  for(const s of out)s.objs=s.objs.filter(o=>(fixOf(o.src+":"+o.id)?.op||op)===op).map(fix);
+  for(const s of ((op==="venta"?S.alqSnaps:S.ventaSnaps)||[]).map(s=>normSnap(s,other))){
+    const mv=s.objs.filter(o=>fixOf(o.src+":"+o.id)?.op===op);if(!mv.length)continue;for(const o of mv)if(!SOURCES[o.src]&&s.sources?.[o.src])SOURCES[o.src]=s.sources[o.src];
+    const t=out.find(x=>x.date===s.date)||out.find(x=>Math.abs(dd(x.date,s.date))<=3);if(t)t.objs.push(...mv.map(fix));
+  }
+  return out;
+}
+
 /* ---------- Modelo: relevamientos -> propiedades ---------- */
 function buildProps(){
-  const snaps=[...S.snaps].sort((a,b)=>a.date.localeCompare(b.date));
+  SOURCES=ALQ()?{}:{...SOURCES_BASE};
+  const snaps=fixedSnaps().sort((a,b)=>a.date.localeCompare(b.date));S.nsnaps=snaps;
   const L=new Map(); // src:id -> listing
   const last=snaps.at(-1)?.date;
-  SOURCES=ALQ()?{}:{...SOURCES_BASE};
   for(const s of snaps){
     if(s.sources)Object.assign(SOURCES,s.sources);
-    const F=s.fields;
-    for(const r of s.rows){
-      const o=Object.fromEntries(F.map((f,i)=>[f,r[i]]));
+    for(const o of s.objs){
       const key=o.src+":"+o.id;
       let l=L.get(key);
       if(!l){l={...o,hist:[],first:s.date};L.set(key,l)}
-      Object.assign(l,{usd:o.usd??null,pub:o.pub??l.pub,pubEst:o.pubEst??l.pubEst,price:o.price,barrio:o.barrio,m2cub:o.m2cub??l.m2cub,m2tot:o.m2tot??l.m2tot,dorm:o.dorm??l.dorm,slug:o.slug??l.slug});
+      Object.assign(l,{usd:o.usd??null,pub:o.pub??l.pub,pubEst:o.pubEst??l.pubEst,price:o.price,barrio:o.barrio,m2cub:o.m2cub??l.m2cub,m2tot:o.m2tot??l.m2tot,dorm:o.dorm??l.dorm,slug:o.slug??l.slug,href:o.href,op0:o.op0,orig:o.orig,fixed:o.fixed,oculta:o.oculta});
       l.hist.push([s.date,o.price]);l.lastSeen=s.date;
     }
   }
   const active=[...L.values()].filter(l=>l.lastSeen===last);
   // dados de baja: estaban en un relevamiento anterior y ya no están (solo fuentes que respondieron en el último)
-  const lastSrcs=new Set((snaps.at(-1)?.rows||[]).map(r=>r[0]));
+  const lastSrcs=new Set((snaps.at(-1)?.objs||[]).map(o=>o.src));
   const goneL=[...L.values()].filter(l=>l.lastSeen!==last&&lastSrcs.has(l.src));
   // agrupar el mismo inmueble publicado en varios sitios (portales e inmobiliarias)
   const props=[];
   for(const l of active){
     const near=(x,y)=>!x||!y||Math.abs(x-y)<=Math.max(6,.08*Math.max(x,y));
     const twin=props.find(p=>!p.srcs.includes(l.src)&&p.price===l.price&&(p.barrio===l.barrio||p.barrio==="Sin barrio"||l.barrio==="Sin barrio")&&(p.dorm==null||l.dorm==null||p.dorm===l.dorm)&&near(p.m2cub,l.m2cub));
-    if(twin){if(twin.barrio==="Sin barrio")twin.barrio=l.barrio;if(l.pub&&(!twin.pub||l.pub<twin.pub)){twin.pub=l.pub;twin.pubEst=l.pubEst}twin.keys.push(l.src+":"+l.id);twin.dorm=twin.dorm??l.dorm;twin.srcs.push(l.src);twin.links.push(urlOf(l.src,l.id,l.slug));twin.m2cub=twin.m2cub||l.m2cub;twin.m2tot=twin.m2tot||l.m2tot;if(l.first<twin.first)twin.first=l.first;if(l.hist.length>twin.hist.length)twin.hist=l.hist;continue}
-    props.push({...l,srcs:[l.src],links:[urlOf(l.src,l.id,l.slug)],keys:[l.src+":"+l.id]});
+    if(twin){if(twin.barrio==="Sin barrio")twin.barrio=l.barrio;if(l.pub&&(!twin.pub||l.pub<twin.pub)){twin.pub=l.pub;twin.pubEst=l.pubEst}twin.keys.push(l.src+":"+l.id);twin.dorm=twin.dorm??l.dorm;twin.srcs.push(l.src);twin.links.push(l.href);twin.m2cub=twin.m2cub||l.m2cub;twin.m2tot=twin.m2tot||l.m2tot;twin.fixed=twin.fixed||l.fixed;twin.oculta=twin.oculta||l.oculta;if(l.first<twin.first)twin.first=l.first;if(l.hist.length>twin.hist.length)twin.hist=l.hist;continue}
+    props.push({...l,srcs:[l.src],links:[l.href],keys:[l.src+":"+l.id]});
   }
   const near=(x,y)=>!x||!y||Math.abs(x-y)<=Math.max(6,.08*Math.max(x,y));
   const same=(p,l)=>p.price===l.price&&(p.barrio===l.barrio||p.barrio==="Sin barrio"||l.barrio==="Sin barrio")&&(p.dorm==null||l.dorm==null||p.dorm===l.dorm)&&near(p.m2cub,l.m2cub);
@@ -500,15 +572,16 @@ function buildProps(){
   for(const l of goneL){
     if(props.some(p=>same(p,{...l,price:p.price===l.price?l.price:l.hist.at(-1)[1]})))continue; // sigue publicada en otro sitio
     const tw=gone.find(g=>!g.srcs.includes(l.src)&&same(g,l));
-    if(tw){tw.srcs.push(l.src);tw.links.push(urlOf(l.src,l.id,l.slug));tw.keys.push(l.src+":"+l.id);if(l.lastSeen>tw.lastSeen)tw.lastSeen=l.lastSeen;continue}
-    gone.push({...l,srcs:[l.src],links:[urlOf(l.src,l.id,l.slug)],keys:[l.src+":"+l.id]});
+    if(tw){tw.srcs.push(l.src);tw.links.push(l.href);tw.keys.push(l.src+":"+l.id);if(l.lastSeen>tw.lastSeen)tw.lastSeen=l.lastSeen;continue}
+    gone.push({...l,srcs:[l.src],links:[l.href],keys:[l.src+":"+l.id]});
   }
   for(const g of gone){g.since=g.pub||g.first;g.goneOn=snaps.find(s=>s.date>g.lastSeen)?.date||last;g.days=dd(g.since,g.goneOn);g.delta=g.hist.length>1?g.price-g.hist[0][1]:0}
   S.gone=gone;
   for(const p of props){const v=p.m2cub>=35?p.price/p.m2cub:null;p.ppm2=v&&(ALQ()?v>=2000&&v<=200000:v>=300&&v<=12000)?v:null;p.delta=p.hist.length>1?p.price-p.hist[0][1]:0;p.isNew=snaps.length>1&&p.first===last;p.since=p.pub||p.first;p.days=dd(p.since,last)}
-  const fs=document.getElementById("fSrc"),cur=fs.value,used=[...new Set(props.flatMap(p=>p.srcs))].sort((x,y)=>(PORTALES.includes(y)-PORTALES.includes(x))||srcName(x).localeCompare(srcName(y)));
+  const fs=document.getElementById("fSrc"),cur=fs.value,used=[...new Set(props.filter(p=>!p.oculta).flatMap(p=>p.srcs))].sort((x,y)=>(PORTALES.includes(y)-PORTALES.includes(x))||srcName(x).localeCompare(srcName(y)));
   fs.innerHTML=`<option value="">Todas las fuentes</option>`+used.map(c=>`<option value="${c}">${esc(srcName(c))}${PORTALES.includes(c)?"":" (inmobiliaria)"}</option>`).join("");fs.value=used.includes(cur)?cur:"";
-  S.props=props;S.last=last;S.dates=snaps.map(s=>s.date);S.lastSnap=snaps.at(-1);
+  S.ocultas=props.filter(p=>p.oculta);S.gone=gone.filter(g=>!g.oculta);
+  S.props=props.filter(p=>!p.oculta);S.last=last;S.dates=snaps.map(s=>s.date);S.lastSnap=snaps.at(-1);
   applyScope();
 }
 const capped=()=>S.max>0;
@@ -526,8 +599,8 @@ function barrioStats(){
       var:median(ps.filter(p=>p.hist.length>1).map(p=>(p.price-p.hist[0][1])/p.hist[0][1]*100))};
   }
   // mediana por fecha para la tendencia
-  for(const s of S.snaps){
-    const by2={};for(const r of s.rows){const o=Object.fromEntries(s.fields.map((f,i)=>[f,r[i]]));if(inScope(o.price))(by2[o.barrio]??=[]).push(o.price)}
+  for(const s of S.nsnaps||[]){
+    const by2={};for(const o of s.objs){if(!o.oculta&&inScope(o.price))(by2[o.barrio]??=[]).push(o.price)}
     for(const [b,a] of Object.entries(by2)){if(out[b]){(out[b].trend??=[]).push([s.date,median(a)])}}
   }
   for(const b in out)(out[b].trend||[]).sort((x,y)=>x[0].localeCompare(y[0]));
@@ -772,7 +845,7 @@ function drawNews(){
 }
 ["nBarrio","nTipo","nSrc"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{S.pg.news=1;drawNews()}));
 fetch("data/noticias.json").then(r=>r.ok?r.json():null).then(j=>{if(!j)throw 0;buildNews(j);drawMap();drawPanel();drawNews()}).catch(()=>drawNews());
-const tags=p=>(p.delta<0?`<span class="tag down">−${k(-p.delta)}</span>`:p.delta>0?`<span class="tag up">+${k(p.delta)}</span>`:"")+(p.usd?`<span class="tag" title="Publicada en dólares: USD ${fmt(p.usd)} por mes">US$ ${fmt(p.usd)}</span>`:"")+(p.isNew?`<span class="tag new">nueva</span>`:"")+(p.srcs.length>1?`<span class="tag">×${p.srcs.length}</span>`:"")+(p.srcs.every(c=>!PORTALES.includes(c))?`<span class="tag" title="Solo en la web de la inmobiliaria">solo inmob.</span>`:"");
+const tags=p=>(p.delta<0?`<span class="tag down">−${k(-p.delta)}</span>`:p.delta>0?`<span class="tag up">+${k(p.delta)}</span>`:"")+(p.usd?`<span class="tag" title="Publicada en dólares: USD ${fmt(p.usd)} por mes">US$ ${fmt(p.usd)}</span>`:"")+(p.isNew?`<span class="tag new">nueva</span>`:"")+(p.srcs.length>1?`<span class="tag">×${p.srcs.length}</span>`:"")+(p.fixed?`<span class="tag fix" title="${esc(fixTitle(p))}">${p.oculta?"oculta":"corregida"}</span>`:"")+(p.srcs.every(c=>!PORTALES.includes(c))?`<span class="tag" title="Solo en la web de la inmobiliaria">solo inmob.</span>`:"");
 
 function drawKpis(){
   const ps=S.view;
@@ -798,7 +871,59 @@ const favOf=p=>p.keys.map(k=>FAV[k]).find(Boolean);
 const isFav=p=>!!favOf(p)?.fav;
 const noteOf=p=>favOf(p)?.note||"";
 function setFav(p,patch){const k=p.keys.find(k=>FAV[k])||p.keys[0];const v={...(FAV[k]||{}),...patch,t:Date.now()};if(!v.fav&&!v.note)delete FAV[k];else FAV[k]=v;saveFav()}
-S.noteOpen=null;
+S.noteOpen=null;S.fixOpen=null;
+/* ---------- Corregir una casa ---------- */
+const OPN={venta:"venta",alquiler:"alquiler"};
+function fixTitle(p){const o=p.orig||{},x=p.fixed||{},c=[];
+  if(x.op&&x.op!==p.op0)c.push(`publicada como ${OPN[p.op0]}`);
+  for(const [f,n] of [["barrio","barrio"],["price","precio"],["dorm","dorm."],["m2cub","m² cub."],["m2tot","m² lote"]])if(x[f]!=null&&x[f]!==o[f])c.push(`${n}: ${o[f]??"–"}`);
+  return (p.oculta?"Oculta a mano. ":"Corregida a mano. ")+(c.length?"Original: "+c.join(" · "):"")}
+const barrioNames=()=>[...new Set([...Object.keys(BARRIOS),...Object.keys(AREA),...S.props.map(p=>p.barrio),"Sin barrio"])].sort((a,b)=>a.localeCompare(b,"es"));
+function fixForm(p,i){
+  const o=p.orig||p,op=p.fixed?.op||S.op,num=(n,l,v)=>`<label class="field">${l}<input name="${n}" inputmode="numeric" value="${v??""}" placeholder="${o[n]??"–"}"></label>`;
+  const pend=p.keys.some(k=>FIX.local[k]&&fixPend().some(([x])=>x===k));
+  return `<div class="fixf" data-f="${i}">
+  <label class="field">Operación<select name="op">${["venta","alquiler"].map(v=>`<option value="${v}"${v===op?" selected":""}>${v==="venta"?"Venta":"Alquiler"}</option>`).join("")}</select></label>
+  <label class="field">Barrio<select name="barrio">${barrioNames().map(n=>`<option${n===p.barrio?" selected":""}>${esc(n)}</option>`).join("")}</select></label>
+  ${num("price",`<span>Precio <span data-cur>${op==="alquiler"?"($/mes)":"(USD)"}</span></span>`,p.price)}${num("dorm","Dorm.",p.dorm)}${num("m2cub","m² cub.",p.m2cub)}${num("m2tot","m² lote",p.m2tot)}
+  <label class="chk"><input type="checkbox" name="oculta"${p.oculta?" checked":""}> Ocultar (no es casa, repetida…)</label>
+  ${p.fixed?`<p class="orig">${esc(fixTitle(p))}</p>`:""}
+  <div class="fixbtns"><button class="btn solid" type="button" data-a="save">Guardar</button>${p.fixed?`<button class="btn ghost" type="button" data-a="undo">Volver a lo publicado</button>`:""}<button class="btn ghost" type="button" data-a="cancel">Cancelar</button><span class="fixmsg">${pend?"Hay cambios sin subir a GitHub.":""}</span></div></div>`;
+}
+async function saveFix(p,patch,msgEl){
+  const t=new Date().toISOString();
+  for(const k of p.keys)FIX.local[k]=patch?{...patch,t}:{borrar:true,t};
+  saveLocalFix();S.fixOpen=null;mergeSnaps();
+  const say=m=>{const n=document.getElementById("casasNote");n.textContent=m+" "+n.textContent};
+  if(!GH.tok()){say("Corrección guardada en este navegador. Para que quede en el radar, cargá tu token en «Correcciones».");return}
+  try{say(await pushFix())}catch(e){say("No se pudo subir a GitHub: "+e.message+" Queda guardada en este navegador.")}
+  drawFixBtn();
+}
+function wireFix(root,pg){
+  root.querySelectorAll(".fixbtn").forEach(b=>b.onclick=()=>{const p=pg[+b.dataset.x];S.fixOpen=S.fixOpen===p.keys[0]?null:p.keys[0];S.noteOpen=null;drawTable()});
+  root.querySelectorAll(".fixf").forEach(f=>{const p=pg[+f.dataset.f],q=n=>f.querySelector(`[name=${n}]`);
+    q("op").onchange=()=>{f.querySelector("[data-cur]").textContent=q("op").value==="alquiler"?"($/mes)":"(USD)"};
+    f.querySelector('[data-a="cancel"]').onclick=()=>{S.fixOpen=null;drawTable()};
+    const u=f.querySelector('[data-a="undo"]');if(u)u.onclick=()=>saveFix(p,null);
+    f.querySelector('[data-a="save"]').onclick=()=>{
+      const o=p.orig||p,patch={},nv=n=>{const v=q(n).value.replace(/[^\d]/g,"");return v===""?null:+v};
+      if(q("op").value!==p.op0)patch.op=q("op").value;
+      if(q("barrio").value!==o.barrio)patch.barrio=q("barrio").value;
+      for(const n of ["price","dorm","m2cub","m2tot"]){const v=nv(n);if(v!=null&&v!==o[n])patch[n]=v}
+      if(q("oculta").checked)patch.oculta=true;
+      if(patch.op&&patch.price==null&&!confirmMove(f))return;
+      saveFix(p,Object.keys(patch).length?patch:null)}});
+}
+// al pasar de venta a alquiler (o al revés) el precio está en otra moneda: pedirlo una vez
+function confirmMove(f){const m=f.querySelector(".fixmsg");if(f.dataset.warned)return true;f.dataset.warned=1;m.textContent="Cambiaste la operación: revisá el precio (en alquiler va en pesos por mes). Tocá Guardar de nuevo para dejarlo como está.";return false}
+function drawFixBtn(){const b=document.getElementById("fixBtn"),n=fixPend().length;b.textContent=n?`Correcciones · ${n} sin subir`:"Correcciones"}
+(()=>{const d=document.getElementById("fixDlg"),tok=document.getElementById("ghTok"),repo=document.getElementById("ghRepo"),msg=document.getElementById("ghMsg");
+  document.getElementById("fixBtn").onclick=()=>{tok.value=GH.tok();repo.value=GH.repo();msg.textContent="";const n=fixPend().length,t=Object.keys(FIX.file).length;
+    document.getElementById("fixState").textContent=`${t} aviso${t===1?"":"s"} corregido${t===1?"":"s"} en el repo${n?` y ${n} cambio${n===1?"":"s"} en este navegador sin subir`:""}. ${GH.tok()?"Token cargado.":"Todavía no cargaste el token."}`;d.showModal()};
+  document.getElementById("ghSave").onclick=async()=>{try{localStorage.setItem("radar.gh",tok.value.trim());localStorage.setItem("radar.ghrepo",repo.value.trim()||"darioballerini/radar-angostura")}catch(e){}
+    msg.textContent="Subiendo…";try{msg.textContent=await pushFix()}catch(e){msg.textContent=e.message}drawFixBtn();mergeSnaps()};
+  document.getElementById("ghForget").onclick=()=>{try{localStorage.removeItem("radar.gh")}catch(e){}tok.value="";msg.textContent="Token borrado de este navegador."};
+  drawFixBtn()})();
 /* ---------- Tabla ---------- */
 /* ---------- Paginado ---------- */
 S.pg={casas:1,news:1};
@@ -819,17 +944,17 @@ function drawTable(){
   const names=[...new Set(S.props.map(p=>p.barrio))].sort();
   fb.innerHTML=`<option value="">Todos</option>`+names.map(n=>`<option${n===cur?" selected":""}>${esc(n)}</option>`).join("");
   const dmin=+document.getElementById("fDorm").value,max=budget(),src=document.getElementById("fSrc").value,est=document.getElementById("fEstado").value;
-  const base=est==="baja"?(S.gone||[]):est==="fav"?[...S.props,...(S.gone||[])].filter(p=>isFav(p)||noteOf(p)):S.props;
+  const base=est==="corr"?[...S.props,...(S.ocultas||[]),...(S.gone||[])].filter(p=>p.fixed):est==="baja"?(S.gone||[]):est==="fav"?[...S.props,...(S.gone||[])].filter(p=>isFav(p)||noteOf(p)):S.props;
   let rows=base.filter(p=>(!fb.value||p.barrio===fb.value)&&(!dmin||(p.dorm??0)>=dmin)&&p.price<=max&&(!src||p.srcs.includes(src)));
   const {k:key,d}=S.sort;
   rows.sort((a,b)=>{const x=a[key],y=b[key];if(x==null)return 1;if(y==null)return -1;return (x>y?1:x<y?-1:0)*d});
   const [a0,a1]=pager("pgCasas","casas",rows.length,25,drawTable,"casasNote");
   const gone=new Set(S.gone||[]);
-  document.querySelector("#tbl tbody").innerHTML=rows.slice(a0,a1).map((p,i)=>`<tr${gone.has(p)?' class="gone"':""}><td><button class="star" data-i="${i}" aria-pressed="${isFav(p)}" aria-label="${isFav(p)?"Quitar de":"Agregar a"} favoritas" title="Favorita">★</button>${esc(p.barrio)}${tags(p)}${gone.has(p)?`<span class="tag" title="Último visto el ${dfmt(p.lastSeen)}">de baja</span>`:""}<button class="notebtn${noteOf(p)?"":" empty"}" data-n="${i}">${noteOf(p)?"nota":"+ nota"}</button>${noteOf(p)&&S.noteOpen!==p.keys[0]?`<span class="notetxt">${esc(noteOf(p))}</span>`:""}</td><td class="r num">${usd(p.price)}${capped()?`<i class="tbar" style="width:${Math.min(100,p.price/budget()*100)}%" title="${Math.round(p.price/budget()*100)}% de tu tope"></i>`:""}</td><td class="r num">${p.m2cub??"–"}</td><td class="r num">${p.ppm2?fmt(p.ppm2):"–"}</td><td class="r num">${p.m2tot??"–"}</td><td class="r num">${p.dorm??"–"}</td><td class="r num">${p.delta?(p.delta>0?"+":"−")+fmt(Math.abs(p.delta)):"–"}</td><td class="r num" title="${p.pub?(p.pubEst?"Estimada por el número de aviso: ":"Publicada el ")+dfmt(p.pub)+" "+p.pub.slice(0,4):"Vista por primera vez el "+dfmt(p.first)}">${p.pub&&p.pubEst?"~":""}${dias(p.days)}</td><td>${p.links.map((l,i)=>`<a href="${l}" target="_blank" rel="noopener">${esc(srcName(p.srcs[i]))}</a>`).join(" · ")}</td></tr>${S.noteOpen===p.keys[0]?`<tr class="noterow"><td colspan="9"><textarea data-t="${i}" placeholder="Tus notas sobre esta casa: visita, contacto, qué preguntar… Se guardan solo en este navegador.">${esc(noteOf(p))}</textarea></td></tr>`:""}`).join("");
+  document.querySelector("#tbl tbody").innerHTML=rows.slice(a0,a1).map((p,i)=>`<tr${gone.has(p)?' class="gone"':""}><td><button class="star" data-i="${i}" aria-pressed="${isFav(p)}" aria-label="${isFav(p)?"Quitar de":"Agregar a"} favoritas" title="Favorita">★</button>${esc(p.barrio)}${tags(p)}${gone.has(p)?`<span class="tag" title="Último visto el ${dfmt(p.lastSeen)}">de baja</span>`:""}<button class="notebtn${noteOf(p)?"":" empty"}" data-n="${i}">${noteOf(p)?"nota":"+ nota"}</button><button class="notebtn fixbtn" data-x="${i}">corregir</button>${noteOf(p)&&S.noteOpen!==p.keys[0]?`<span class="notetxt">${esc(noteOf(p))}</span>`:""}</td><td class="r num">${usd(p.price)}${capped()?`<i class="tbar" style="width:${Math.min(100,p.price/budget()*100)}%" title="${Math.round(p.price/budget()*100)}% de tu tope"></i>`:""}</td><td class="r num">${p.m2cub??"–"}</td><td class="r num">${p.ppm2?fmt(p.ppm2):"–"}</td><td class="r num">${p.m2tot??"–"}</td><td class="r num">${p.dorm??"–"}</td><td class="r num">${p.delta?(p.delta>0?"+":"−")+fmt(Math.abs(p.delta)):"–"}</td><td class="r num" title="${p.pub?(p.pubEst?"Estimada por el número de aviso: ":"Publicada el ")+dfmt(p.pub)+" "+p.pub.slice(0,4):"Vista por primera vez el "+dfmt(p.first)}">${p.pub&&p.pubEst?"~":""}${dias(p.days)}</td><td>${p.links.map((l,i)=>`<a href="${l}" target="_blank" rel="noopener">${esc(srcName(p.srcs[i]))}</a>`).join(" · ")}</td></tr>${S.noteOpen===p.keys[0]?`<tr class="noterow"><td colspan="9"><textarea data-t="${i}" placeholder="Tus notas sobre esta casa: visita, contacto, qué preguntar… Se guardan solo en este navegador.">${esc(noteOf(p))}</textarea></td></tr>`:""}${S.fixOpen===p.keys[0]?`<tr class="fixrow"><td colspan="9">${fixForm(p,i)}</td></tr>`:""}`).join("");
   const pg=rows.slice(a0,a1),tb=document.querySelector("#tbl tbody");
   tb.querySelectorAll(".star").forEach(b=>b.onclick=()=>{const p=pg[+b.dataset.i];setFav(p,{fav:!isFav(p)});drawTable()});
   tb.querySelectorAll(".notebtn").forEach(b=>b.onclick=()=>{const p=pg[+b.dataset.n];S.noteOpen=S.noteOpen===p.keys[0]?null:p.keys[0];drawTable();tb.querySelector("textarea")?.focus()});
-  tb.querySelectorAll("textarea").forEach(t=>t.oninput=()=>setFav(pg[+t.dataset.t],{note:t.value.trim()}));
+  tb.querySelectorAll("textarea").forEach(t=>t.oninput=()=>setFav(pg[+t.dataset.t],{note:t.value.trim()}));wireFix(tb,pg);
   // tarjetas para el celular (misma página y orden que la tabla)
   const HC=document.getElementById("hcards");
   HC.innerHTML=pg.map((p,i)=>{const facts=[p.dorm!=null?p.dorm+" dorm.":null,p.m2cub?p.m2cub+" m² cub.":null,p.m2tot?"lote "+fmt(p.m2tot)+" m²":null,p.ppm2?fmt(p.ppm2)+" "+M2L():null].filter(Boolean).join(" · ");
@@ -838,15 +963,16 @@ function drawTable(){
     ${capped()&&!gone.has(p)?`<div class="tope"><i style="width:${Math.min(100,p.price/budget()*100)}%"></i><span>${Math.round(p.price/budget()*100)}% de tu tope · te sobran ${usd(budget()-p.price)}</span></div>`:""}
     ${facts?`<div class="hc-f">${facts}</div>`:""}<div class="hc-m">Publicada ${pubT==="hoy"?"hoy":"hace "+pubT}${p.delta?` · ${p.delta>0?"subió":"bajó"} ${fmt(Math.abs(p.delta))}`:""}</div>
     ${noteOf(p)&&S.noteOpen!==p.keys[0]?`<span class="notetxt">📝 ${esc(noteOf(p))}</span>`:""}
-    <div class="hc-l">${p.links.map((l,j)=>`<a href="${l}" target="_blank" rel="noopener">${esc(srcName(p.srcs[j]))} ↗</a>`).join("")}<button class="notebtn" data-n="${i}" type="button">${noteOf(p)?"Editar nota":"+ Nota"}</button></div>
+    <div class="hc-l">${p.links.map((l,j)=>`<a href="${l}" target="_blank" rel="noopener">${esc(srcName(p.srcs[j]))} ↗</a>`).join("")}<button class="notebtn" data-n="${i}" type="button">${noteOf(p)?"Editar nota":"+ Nota"}</button><button class="notebtn fixbtn" data-x="${i}" type="button">Corregir</button></div>
+    ${S.fixOpen===p.keys[0]?fixForm(p,i):""}
     ${S.noteOpen===p.keys[0]?`<textarea data-t="${i}" placeholder="Tus notas: visita, contacto, qué preguntar… Se guardan solo en este navegador.">${esc(noteOf(p))}</textarea>`:""}</article>`}).join("")||`<p class="note">No hay casas con estos filtros.</p>`;
   HC.querySelectorAll(".star").forEach(b=>b.onclick=()=>{const p=pg[+b.dataset.i];setFav(p,{fav:!isFav(p)});drawTable()});
   HC.querySelectorAll(".notebtn").forEach(b=>b.onclick=()=>{const p=pg[+b.dataset.n];S.noteOpen=S.noteOpen===p.keys[0]?null:p.keys[0];drawTable();HC.querySelector("textarea")?.focus()});
-  HC.querySelectorAll("textarea").forEach(t=>t.oninput=()=>setFav(pg[+t.dataset.t],{note:t.value.trim()}));
+  HC.querySelectorAll("textarea").forEach(t=>t.oninput=()=>setFav(pg[+t.dataset.t],{note:t.value.trim()}));wireFix(HC,pg);
   document.getElementById("fcount").textContent=[fb.value,dmin,src,est!=="act"].filter(Boolean).length;
   const fo=document.getElementById("fOrden"),sv=S.sort.k+":"+S.sort.d;if([...fo.options].some(o=>o.value===sv))fo.value=sv;
   const tc=S.lastSnap?.tc?.oficial;
-  document.getElementById("casasNote").textContent=(est==="baja"?`${rows.length} casas dadas de baja${S.dates.length<2?": se registran desde el segundo relevamiento":""}. Dada de baja no siempre es vendida.`:est==="fav"?`${rows.length} favoritas. Marcalas con la ★; quedan guardadas en este navegador, junto con tus notas.`:`${rows.length} casas ${OPW()}.`)+` Las que publican varios sitios a la vez se muestran una sola vez (×2, ×3…). ${isMob()?"":" Tocá un encabezado para ordenar."}`+(ALQ()?` Alquileres permanentes, en pesos por mes; los temporarios quedan afuera. Los publicados en dólares (marcados US$) se pasan a pesos con el dólar oficial del ${dfmt(S.last)}${tc?" ($ "+fmt(tc)+")":""}.`:"");
+  document.getElementById("casasNote").textContent=(est==="baja"?`${rows.length} casas dadas de baja${S.dates.length<2?": se registran desde el segundo relevamiento":""}. Dada de baja no siempre es vendida.`:est==="corr"?`${rows.length} casas corregidas a mano${ALQ()?" en alquiler":" en venta"}. Las que pasaste a la otra operación aparecen allá.`:est==="fav"?`${rows.length} favoritas. Marcalas con la ★; quedan guardadas en este navegador, junto con tus notas.`:`${rows.length} casas ${OPW()}.`)+` Las que publican varios sitios a la vez se muestran una sola vez (×2, ×3…). ${isMob()?"":" Tocá un encabezado para ordenar."}`+(ALQ()?` Alquileres permanentes, en pesos por mes; los temporarios quedan afuera. Los publicados en dólares (marcados US$) se pasan a pesos con el dólar oficial del ${dfmt(S.last)}${tc?" ($ "+fmt(tc)+")":""}.`:"");
 }
 ["fBarrio","fDorm","fSrc","fEstado"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{S.pg.casas=1;drawTable()}));
 document.getElementById("fOrden").addEventListener("input",e=>{const [k,d]=e.target.value.split(":");S.sort={k,d:+d};S.pg.casas=1;drawTable()});
@@ -873,10 +999,11 @@ setVB();renderAll();
 
 /* ---------- Relevamientos: archivos publicados + los cargados a mano ---------- */
 S.fileSnaps=[];S.dbSnaps=[];S.alqSnaps=[];
-function mergeSnaps(){if(ALQ()){S.snaps=[...S.alqSnaps];renderAll();return}const m=new Map();for(const x of S.fileSnaps)m.set(x.date,x);for(const x of S.dbSnaps)m.set(x.date,x);S.snaps=[...m.values()];renderAll()}
+function mergeSnaps(){const m=new Map();for(const x of S.fileSnaps)m.set(x.date,x);for(const x of S.dbSnaps)m.set(x.date,x);S.ventaSnaps=[...m.values()];S.snaps=ALQ()?[...S.alqSnaps]:S.ventaSnaps;renderAll()}
 const loadIdx=async idx=>(await Promise.all((await (await fetch("data/"+idx)).json()).files.map(f=>fetch("data/"+f).then(r=>r.ok?r.json():null).catch(()=>null)))).filter(x=>x&&x.rows);
 (async()=>{try{S.fileSnaps=await loadIdx("snapshots.json");if(!ALQ())mergeSnaps()}catch(e){}})();
-(async()=>{try{S.alqSnaps=await loadIdx("alquileres.json");if(ALQ())mergeSnaps()}catch(e){}})();
+(async()=>{try{S.alqSnaps=await loadIdx("alquileres.json");mergeSnaps()}catch(e){}})();
+(async()=>{try{const r=await fetch("data/correcciones.json",{cache:"no-cache"});if(!r.ok)return;FIX.file=(await r.json()).items||{};pruneFix();mergeSnaps()}catch(e){}})();
 /* ---------- Base de datos ---------- */
 (async()=>{
   const msg=document.getElementById("dbmsg");

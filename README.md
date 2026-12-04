@@ -23,6 +23,12 @@ cd .. && git add data && git commit -m "Relevamiento $(date +%F)" && git push
 - `scraper/instalar-mac.sh` lo programa con launchd los martes a las 11:00. Log en `~/Library/Logs/radar-angostura.log`.
 - `scraper/alertas.mjs` compara los dos últimos relevamientos y avisa por Telegram las casas nuevas hasta el tope y las bajas de precio. Configuración en `~/.radar-angostura.env` (fuera del repo): `TELEGRAM_TOKEN`, `TELEGRAM_CHAT`, `TOPE_USD` y, opcional, `TOPE_ALQ`.
 
+## Correcciones a mano
+
+Cada casa tiene un botón **corregir** (operación, barrio, precio, dormitorios, m² u ocultarla). Las correcciones se guardan en `data/correcciones.json`, por aviso (`fuente:id`), y valen para todos los relevamientos: el scraper no toca ese archivo y `alertas.mjs` las aplica antes de avisar.
+
+Para que la app pueda guardar en el repo hace falta un token de GitHub *fine-grained*, con acceso solo a este repositorio y permiso **Contents: Read and write** (con vencimiento). Se carga desde el botón **Correcciones** de la pestaña Casas y queda guardado solo en ese navegador. Sin token, la corrección queda en el navegador hasta que se suba.
+
 ## Fuentes
 
 - **Portales:** Argenprop y Zonaprop (`scraper/scrape.mjs`). MercadoLibre pide login: haría falta su API oficial.
