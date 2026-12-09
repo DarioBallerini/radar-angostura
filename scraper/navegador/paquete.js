@@ -434,17 +434,18 @@ const T = {
   const txt = h => { const d = document.createElement("div"); d.innerHTML = String(h || "").replace(/<(script|style)[\s\S]*?<\/\1>/g, ""); return d.textContent.replace(/\s+/g, " ").trim(); };
   const fuera = new Set([5, 29, 4, 67, 30, 21, 17]); // regionales, paso, deportes, agenda, mascotas, cartas, gastronomía
   const out = [];
-  for (let p = 1; p < 80; p++) {
-    const r = await fetch(`/wp-json/wp/v2/posts?per_page=100&page=${p}&after=${desde}T00:00:00&_fields=id,date,link,title,content,categories`);
-    if (!r.ok) break;
-    const j = await r.json(); if (!j.length) break;
-    for (const x of j) {
-      if (x.categories.every(c => fuera.has(c))) continue;
-      const t = txt(x.title.rendered), lead = txt(x.content.rendered).slice(0, 600), s = plain(t + " " + lead);
-      if (claves.some(k => s.includes(" " + k + " "))) out.push({ id: String(x.id), d: x.date.slice(0, 10), u: x.link, t, lead });
-    }
-    if (j.length < 100) break;
-  }
+  const leer = j => { for (const x of j) {
+    if (x.categories.every(c => fuera.has(c))) continue;
+    const t = txt(x.title.rendered), lead = txt(x.content.rendered).slice(0, 600), s = plain(t + " " + lead);
+    if (claves.some(k => s.includes(" " + k + " "))) out.push({ id: String(x.id), d: x.date.slice(0, 10), u: x.link, t, lead });
+  } };
+  // cada página de 100 notas con contenido tarda ~25 s: se piden de a 4 en paralelo
+  const pagina = p => fetch(`/wp-json/wp/v2/posts?per_page=100&page=${p}&after=${desde}T00:00:00&_fields=id,date,link,title,content,categories`);
+  const r1 = await pagina(1); if (!r1.ok) return out;
+  const total = Math.min(80, +r1.headers.get("x-wp-totalpages") || 1); leer(await r1.json());
+  let sig = 2;
+  const worker = async () => { while (sig <= total) { const p = sig++; const r = await pagina(p); if (r.ok) leer(await r.json()); } };
+  await Promise.all([1, 2, 3, 4].map(worker));
   return out;
 }, {"claves":["lomas del correntoso","lomas de correntoso","villa correntoso","barrio norte","barrio el once","barrio once","tres cerros","3 cerros","peumayen","epulafquen","epulaufquen","las balsas","las piedritas","los volcanes","barrio el cruce","barrio cruce","las margaritas","el mallin","barrio mallin","puerto manzano","altos de manzano","peninsula manzano","rio bonito","manzano chico","cumelen","faldeo del bayo","barrio belvedere","cuyen co","barrio siete lagos","barrio 7 lagos","macrolote","cahuin hue","bandurrias","barrio la cabana","76 viviendas","puertos de la villa","barrio la villa","barrio el puerto","bahia brava","barrio arauco","del cipres","maikana","loma guacha","antilhue","muelle de piedra","microcentro","zona centrica","avenida arrayanes","av arrayanes","casco centrico"],"meses":12}, notas]
 };
