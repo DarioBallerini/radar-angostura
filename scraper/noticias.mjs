@@ -114,27 +114,33 @@ async function laAngosturaDigital({ claves, desde }) {
   const txt = h => { const d = document.createElement("div"); d.innerHTML = String(h || "").replace(/<(script|style)[\s\S]*?<\/\1>/g, ""); return d.textContent.replace(/\s+/g, " ").trim(); };
   const fuera = new Set([5, 29, 4, 67, 30, 21, 17]); // regionales, paso, deportes, agenda, mascotas, cartas, gastronomía
   const out = [];
-  for (let p = 1; p < 80; p++) {
-    const r = await fetch(`/wp-json/wp/v2/posts?per_page=100&page=${p}&after=${desde}T00:00:00&_fields=id,date,link,title,content,categories`);
-    if (!r.ok) break;
-    const j = await r.json(); if (!j.length) break;
-    for (const x of j) {
-      if (x.categories.every(c => fuera.has(c))) continue;
-      const t = txt(x.title.rendered), lead = txt(x.content.rendered).slice(0, 600), s = plain(t + " " + lead);
-      if (claves.some(k => s.includes(" " + k + " "))) out.push({ id: String(x.id), d: x.date.slice(0, 10), u: x.link, t, lead });
-    }
-    if (j.length < 100) break;
-  }
+  const leer = j => { for (const x of j) {
+    if (x.categories.every(c => fuera.has(c))) continue;
+    const t = txt(x.title.rendered), lead = txt(x.content.rendered).slice(0, 600), s = plain(t + " " + lead);
+    if (claves.some(k => s.includes(" " + k + " "))) out.push({ id: String(x.id), d: x.date.slice(0, 10), u: x.link, t, lead });
+  } };
+  // cada página de 100 notas con contenido tarda ~25 s: se piden de a 4 en paralelo
+  const pagina = p => fetch(`/wp-json/wp/v2/posts?per_page=100&page=${p}&after=${desde}T00:00:00&_fields=id,date,link,title,content,categories`);
+  const r1 = await pagina(1); if (!r1.ok) return out;
+  const total = Math.min(80, +r1.headers.get("x-wp-totalpages") || 1); leer(await r1.json());
+  let sig = 2;
+  const worker = async () => { while (sig <= total) { const p = sig++; const r = await pagina(p); if (r.ok) leer(await r.json()); } };
+  await Promise.all([1, 2, 3, 4].map(worker));
   return out;
 }
 
-const SITIOS = [["da", "https://www.diarioandino.com.ar/", diarioAndino], ["lad", "https://www.laangosturadigital.com.ar/", laAngosturaDigital]];
+export const SITIOS = [["da", "https://www.diarioandino.com.ar/", diarioAndino], ["lad", "https://www.laangosturadigital.com.ar/", laAngosturaDigital]];
+
+// Lo que reciben los extractores: claves de barrio y fecha desde la que se leen notas.
+export function argumento(fecha) {
+  const d = new Date(fecha); d.setMonth(d.getMonth() - MESES);
+  return { claves: Object.keys(NALIAS), desde: d.toISOString().slice(0, 10) };
+}
 
 export async function relevar(pagina, fecha) {
   const pg = typeof pagina === "function" ? pagina : async () => pagina;
   fs.mkdirSync(NDIR, { recursive: true });
-  const d = new Date(fecha); d.setMonth(d.getMonth() - MESES);
-  const arg = { claves: Object.keys(NALIAS), desde: d.toISOString().slice(0, 10) };
+  const arg = argumento(fecha);
   for (const [medio, url, fn] of SITIOS) {
     try {
       const page = await pg();

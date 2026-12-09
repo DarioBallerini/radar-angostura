@@ -148,7 +148,7 @@ async function amPropiedades() {
   return out.map(([u, t]) => [u.replace(/^.*\/propiedades\//, "").replace(/\/$/, ""), t.replace(/^CASAS\s*/, "").replace(/Solo a través de Ariel Martin Propiedades/g, "")]);
 }
 
-const SITIOS = [
+export const SITIOS = [
   ["patagonica", "https://patagonicapropiedades.com.ar/propiedades/casas/venta/Argentina-Neuquen-Villa+La+Angostura", plantillaListado],
   ["coldwell", "https://cbpatagonialakes.com.ar/propiedades/casas/venta/Argentina-Neuquen-Villa+La+Angostura", plantillaListado],
   ["camposhaedo", "https://jchpropiedades.com/propiedades/?filter_tipo%5B0%5D=casa", camposHaedo],

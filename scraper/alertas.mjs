@@ -12,7 +12,7 @@ const DATA = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../d
 const env = Object.fromEntries((fs.existsSync(path.join(os.homedir(), ".radar-angostura.env")) ? fs.readFileSync(path.join(os.homedir(), ".radar-angostura.env"), "utf8") : "")
   .split("\n").map(l => l.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/)).filter(Boolean).map(m => [m[1], m[2]]));
 const cfg = { ...env, ...Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(TELEGRAM_|TOPE_)/.test(k))) };
-if (!cfg.TELEGRAM_TOKEN || !cfg.TELEGRAM_CHAT) { console.error("Falta TELEGRAM_TOKEN o TELEGRAM_CHAT en ~/.radar-angostura.env"); process.exit(1); }
+if (!process.argv.includes("--seco") && (!cfg.TELEGRAM_TOKEN || !cfg.TELEGRAM_CHAT)) { console.error("Falta TELEGRAM_TOKEN o TELEGRAM_CHAT en ~/.radar-angostura.env"); process.exit(1); }
 const PAGINA = "https://darioballerini.github.io/radar-angostura/";
 
 const fmt = n => Math.round(n).toLocaleString("es-AR");
