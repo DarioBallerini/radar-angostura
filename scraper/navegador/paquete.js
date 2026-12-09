@@ -451,10 +451,12 @@ const T = {
 const R = window.radar?.res || {};
 const S = k => JSON.stringify(k);
 // diferencia de una lista contra la anterior: índices que siguen (en rangos) y registros nuevos
-function dif(xs, prev) {
+// (las notas se comparan por id: una nota publicada no cambia)
+function dif(xs, prev, porId) {
   if (!Array.isArray(xs) || !Array.isArray(prev)) return null;
-  const idx = new Map(prev.map((r, i) => [S(r), i])), keep = [], add = [];
-  for (const r of xs) { const i = idx.get(S(r)); if (i == null) add.push(r); else keep.push(i); }
+  const k = porId ? r => "id:" + r.id : S;
+  const idx = new Map(prev.map((r, i) => [k(r), i])), keep = [], add = [];
+  for (const r of xs) { const i = idx.get(k(r)); if (i == null) add.push(r); else keep.push(i); }
   keep.sort((a, b) => a - b);
   const rangos = []; for (const i of keep) { const l = rangos.at(-1); if (l && l[1] === i - 1) l[1] = i; else rangos.push([i, i]); }
   return { keep: rangos, add };
@@ -475,7 +477,7 @@ async function correr(ids, bases = {}, commit = "main") {
       if (bases[id] && Array.isArray(lista)) {
         try {
           const prev = await (await fetch("https://raw.githubusercontent.com/DarioBallerini/radar-angostura/" + commit + "/" + bases[id])).json();
-          const d = dif(lista, Array.isArray(prev) ? prev : prev.filas);
+          const d = dif(lista, Array.isArray(prev) ? prev : prev.filas, post === notas);
           if (d) envio = { base: bases[id], ...(Array.isArray(data) ? {} : { total: data.total, fechas: data.fechas }), ...d };
         } catch (e) {}
       }

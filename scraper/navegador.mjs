@@ -93,10 +93,12 @@ ${defs}
 const R = window.radar?.res || {};
 const S = k => JSON.stringify(k);
 // diferencia de una lista contra la anterior: índices que siguen (en rangos) y registros nuevos
-function dif(xs, prev) {
+// (las notas se comparan por id: una nota publicada no cambia)
+function dif(xs, prev, porId) {
   if (!Array.isArray(xs) || !Array.isArray(prev)) return null;
-  const idx = new Map(prev.map((r, i) => [S(r), i])), keep = [], add = [];
-  for (const r of xs) { const i = idx.get(S(r)); if (i == null) add.push(r); else keep.push(i); }
+  const k = porId ? r => "id:" + r.id : S;
+  const idx = new Map(prev.map((r, i) => [k(r), i])), keep = [], add = [];
+  for (const r of xs) { const i = idx.get(k(r)); if (i == null) add.push(r); else keep.push(i); }
   keep.sort((a, b) => a - b);
   const rangos = []; for (const i of keep) { const l = rangos.at(-1); if (l && l[1] === i - 1) l[1] = i; else rangos.push([i, i]); }
   return { keep: rangos, add };
@@ -117,7 +119,7 @@ async function correr(ids, bases = {}, commit = "main") {
       if (bases[id] && Array.isArray(lista)) {
         try {
           const prev = await (await fetch("https://raw.githubusercontent.com/DarioBallerini/radar-angostura/" + commit + "/" + bases[id])).json();
-          const d = dif(lista, Array.isArray(prev) ? prev : prev.filas);
+          const d = dif(lista, Array.isArray(prev) ? prev : prev.filas, post === notas);
           if (d) envio = { base: bases[id], ...(Array.isArray(data) ? {} : { total: data.total, fechas: data.fechas }), ...d };
         } catch (e) {}
       }
@@ -154,7 +156,10 @@ function recibir(fecha, archivo, sha) {
     if (data && data.base) { // vino solo la diferencia contra el crudo anterior
       const prev = JSON.parse(fs.readFileSync(path.resolve(DATA, "..", data.base), "utf8"));
       const lista = Array.isArray(prev) ? prev : prev.filas;
-      const filas = data.keep.flatMap(([a, b]) => lista.slice(a, b + 1)).concat(data.add);
+      let filas = data.keep.flatMap(([a, b]) => lista.slice(a, b + 1));
+      // notas guardadas con el formato anterior (bajada larga, sin barrios): se pasan al formato compacto
+      if (T[id][4] === "notas") filas = filas.map(x => x.b ? x : { ...x, b: noticias.barriosDe(x.t + " . " + (x.lead || "")), lead: String(x.lead || "").slice(0, 220) });
+      filas = filas.concat(data.add);
       console.log(`${id}: ${filas.length - data.add.length} iguales a ${path.basename(data.base)}, ${data.add.length} nuevos o cambiados`);
       data = "total" in data ? { total: data.total, fechas: data.fechas, filas } : filas;
     }
