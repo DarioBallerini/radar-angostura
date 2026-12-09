@@ -2,14 +2,14 @@
 // y conversión de lo que devuelven a filas del relevamiento [src,id,price,barrio,m2cub,m2tot,dorm,slug].
 // Los usa el relevamiento con el navegador integrado de Claude (navegador.mjs); Playwright queda bloqueado en los dos portales.
 
-const ALIAS = {
+export const ALIAS = {
   "villa la angostura": "", "puerto": "Puerto Manzano", "faldeo manzano": "Puerto Manzano",
   "lomas de correntoso": "Lomas del Correntoso", "epulaufquen": "Epulafquen", "peumayen": "Peumayén",
   "altos de cumelen": "Cumelén", "cumelen": "Cumelén", "el mallin": "El Mallín", "rincon del totoral": "Rincón del Totoral",
   "faldeo del bayo": "Faldeo del Bayo", "la villa": "La Villa (Puerto)", "barrio norte": "Barrio Norte",
 };
 // Si el portal no trae barrio, se busca en la descripción.
-const KEYWORDS = [
+export const KEYWORDS = [
   ["puerto manzano", "Puerto Manzano"], ["las balsas", "Las Balsas"], ["piedritas", "Las Piedritas"],
   ["barrio norte", "Barrio Norte"], ["peumay", "Peumayén"], ["tres cerros", "Tres Cerros"], ["3 cerros", "Tres Cerros"],
   ["epulaf", "Epulafquen"], ["epulauf", "Epulafquen"], ["lomas del correntoso", "Lomas del Correntoso"],
@@ -17,7 +17,7 @@ const KEYWORDS = [
   ["faldeo del bayo", "Faldeo del Bayo"], ["el mallin", "El Mallín"], ["el once", "El Once"], ["barrio once", "El Once"],
   ["los volcanes", "Los Volcanes"], ["totoral", "Rincón del Totoral"], ["el cruce", "El Cruce"],
 ];
-const plain = s => (s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+export const plain = s => (s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 export function barrioDe(raw, desc) {
   const k = plain(raw);
   let b = k in ALIAS ? ALIAS[k] : (raw || "").trim();
@@ -26,7 +26,7 @@ export function barrioDe(raw, desc) {
   for (const [kw, name] of KEYWORDS) if (d.includes(kw)) return name;
   return "Sin barrio";
 }
-const num = s => { const m = String(s || "").match(/(\d[\d.]*)/); return m ? Number(m[1].replace(/\./g, "")) : null; };
+export const num = s => { const m = String(s || "").match(/(\d[\d.]*)/); return m ? Number(m[1].replace(/\./g, "")) : null; };
 
 /* ---------- Conversión a filas ---------- */
 
