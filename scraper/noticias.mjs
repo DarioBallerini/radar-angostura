@@ -128,13 +128,18 @@ async function laAngosturaDigital({ claves, desde }) {
   return out;
 }
 
-const SITIOS = [["da", "https://www.diarioandino.com.ar/", diarioAndino], ["lad", "https://www.laangosturadigital.com.ar/", laAngosturaDigital]];
+export const SITIOS = [["da", "https://www.diarioandino.com.ar/", diarioAndino], ["lad", "https://www.laangosturadigital.com.ar/", laAngosturaDigital]];
+
+// Lo que reciben los extractores: claves de barrio y fecha desde la que se leen notas.
+export function argumento(fecha) {
+  const d = new Date(fecha); d.setMonth(d.getMonth() - MESES);
+  return { claves: Object.keys(NALIAS), desde: d.toISOString().slice(0, 10) };
+}
 
 export async function relevar(pagina, fecha) {
   const pg = typeof pagina === "function" ? pagina : async () => pagina;
   fs.mkdirSync(NDIR, { recursive: true });
-  const d = new Date(fecha); d.setMonth(d.getMonth() - MESES);
-  const arg = { claves: Object.keys(NALIAS), desde: d.toISOString().slice(0, 10) };
+  const arg = argumento(fecha);
   for (const [medio, url, fn] of SITIOS) {
     try {
       const page = await pg();

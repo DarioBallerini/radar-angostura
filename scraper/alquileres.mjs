@@ -110,7 +110,7 @@ async function amAlquiler() {
   return out;
 }
 
-const SITIOS = [
+export const SITIOS = [
   ["patagonica", "https://patagonicapropiedades.com.ar/propiedades/casas/alquiler/Argentina-Neuquen-Villa+La+Angostura", plantillaAlquiler],
   ["coldwell", "https://cbpatagonialakes.com.ar/propiedades/casas/alquiler/Argentina-Neuquen-Villa+La+Angostura", plantillaAlquiler],
   ["ampropiedades", "https://ampropiedades.com.ar/e/casas/", amAlquiler],
