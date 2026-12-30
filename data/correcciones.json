@@ -2,6 +2,7 @@
  "nota": "Correcciones hechas a mano desde la app. Clave: fuente:id del aviso. El scraper no toca este archivo.",
  "items": {
   "a:20752111": {"barrio":"El Mallín","t":"2026-12-04T12:56:44.830Z"},
+  "a:21003481": {"oculta":true,"t":"2026-12-30T16:08:15.889Z"},
   "cb:4461854": {"op":"venta","t":"2026-12-30T16:07:28.087Z"},
   "fa:11303": {"price":450000,"t":"2026-12-09T03:15:25.198Z"},
   "pa:4656605": {"op":"venta","t":"2026-12-30T16:07:53.890Z"}
